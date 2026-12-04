@@ -32,12 +32,12 @@ keeps them in a local library, and returns them with timestamps so every claim c
 
 ## Status
 
-Early development. Working today: single videos, channel imports and search. In progress:
+Early development. Working today: single videos, channel imports, search, export, file import and deletion. In progress:
 
 - [x] Single videos: metadata, caption languages, paginated transcripts, timed passages
 - [x] Channel imports as resumable background jobs
 - [x] Full-text search across your library with timestamped results
-- [ ] Export (TXT / Markdown / ZIP), file import (SRT / VTT / TXT), deletion
+- [x] Export (TXT / Markdown / ZIP), file import (SRT / VTT / TXT), deletion
 - [ ] Docker image with HTTP transport, local setup page, and a tunnel profile for ChatGPT
 - [ ] PyPI release and MCP Registry listing
 
@@ -91,7 +91,11 @@ ChatGPT and claude.ai on the web reach MCP servers from their own cloud, so they
 | `get_job_status` | Phase, totals per outcome (ready, absent, unavailable, retry, failed), per-video results and next steps. |
 | `list_jobs` / `cancel_job` / `retry_job` | Follow, stop and resume imports. |
 | `list_saved_channels` | Channels in your library with their saved transcript counts. |
-| `server_info` | Version, health and library location. |
+| `list_saved_videos` | Videos in your library, newest first, optionally for one channel. |
+| `import_transcript_file` | Save your own transcript (SRT, VTT or TXT, from the import folder or pasted) for a video. |
+| `export_transcripts` | Write a channel, chosen videos or the whole library to Markdown or text: one combined file, or a ZIP with one file per video and `manifest.csv`. |
+| `delete_video` / `delete_channel` | Remove transcripts, a single version, or a channel and its history. Preview first; deletes only with `confirm=true`. |
+| `server_info` | Version, health, and where the library, import and export folders are. |
 
 Errors are returned as JSON with a stable `code` (`invalid_input`, `no_captions`,
 `language_unavailable`, `video_unavailable`, `empty_track`, `blocked`, `network_error`,
@@ -122,11 +126,27 @@ If YouTube starts rate-limiting your network, the whole job pauses with growing 
 burning through attempts, and stops after repeated blocks so you can resume it later. Fetches are spaced
 out (`TUBEKIROKU_FETCH_DELAY`) to keep the load on YouTube light.
 
+### Your own transcripts, exports and deletion
+
+- **Import.** Drop `.srt`, `.vtt` or `.txt` files into the import folder (`server_info` shows where) and
+  ask the assistant to import one for a video, or paste the text. Timing is kept from SRT/VTT, including
+  YouTube's rolling auto-caption format; plain text has no timestamps. Imported tracks are labelled
+  `file`, rank above automatic captions, and are searchable immediately. The server only reads files inside
+  the import folder, so text in a transcript cannot trick the assistant into importing your private files.
+- **Export.** Files are written to the export folder as Markdown or UTF-8 text, with optional timestamp
+  links. ZIP exports name files `Title [videoID].md` (safe on every OS, unique even for repeated titles)
+  and include `manifest.csv` with each video's status, language, origin, version and source.
+- **Delete.** Deleting removes transcripts, their search entries and, for channels, the import history.
+  SQLite's `secure_delete` overwrites the removed text in the database file. Text already shown in a chat
+  lives on in that chat.
+
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TUBEKIROKU_DATA_DIR` | `~/.local/share/tubekiroku` | Where the SQLite library lives. |
+| `TUBEKIROKU_IMPORT_DIR` | `<data dir>/inbox` | The only folder `import_transcript_file` reads from. |
+| `TUBEKIROKU_EXPORT_DIR` | `<data dir>/exports` | Where exports are written. |
 | `TUBEKIROKU_PROXY_URL` | unset | HTTP(S) proxy for YouTube requests, if your network is blocked. |
 | `TUBEKIROKU_FETCH_DELAY` | `1.5` | Seconds to wait between transcript fetches during imports. |
 | `TUBEKIROKU_MAX_IMPORT` | `1000` | Upper limit on videos per channel import. |
@@ -145,7 +165,7 @@ MCP client ──tools──▶ server.py ──┬──▶ library.py ──�
               (captions + oEmbed)                (channel page + yt-dlp upload listing)
 ```
 
-`library.py`, `channels.py` and `jobs.py` hold the logic and know nothing about MCP, so other interfaces
+`library.py`, `channels.py`, `jobs.py`, `search.py`, `manage.py` and `exports.py` hold the logic and know nothing about MCP, so other interfaces
 can reuse them. Jobs advance one unit of work at a time (list the uploads, or fetch one video), commit
 after each, and hold a short lease so two server processes sharing a library never work on the same job.
 Sources sit behind small adapter interfaces; file imports and the official YouTube Data API are planned

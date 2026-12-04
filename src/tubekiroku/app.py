@@ -9,8 +9,10 @@ from dataclasses import dataclass
 from tubekiroku.channels import Channels
 from tubekiroku.clock import Clock, utcnow
 from tubekiroku.config import Settings
+from tubekiroku.exports import Exporter
 from tubekiroku.jobs import JobConfig, Jobs
 from tubekiroku.library import Library
+from tubekiroku.manage import Manager
 from tubekiroku.search import Search
 from tubekiroku.sources.base import ChannelSource, TranscriptSource
 
@@ -22,6 +24,8 @@ class App:
     channels: Channels
     jobs: Jobs
     search: Search
+    manager: Manager
+    exporter: Exporter
 
     @classmethod
     def build(
@@ -44,4 +48,13 @@ class App:
         channels = Channels(settings.db_path, channel_source, clock)
         config = JobConfig(fetch_delay_s=settings.fetch_delay_s, max_import=settings.max_import)
         jobs = Jobs(settings.db_path, library, channels, channel_source, config, clock, sleep)
-        return cls(settings, library, channels, jobs, Search(settings.db_path, channels))
+        settings.import_dir.mkdir(parents=True, exist_ok=True)
+        return cls(
+            settings,
+            library,
+            channels,
+            jobs,
+            Search(settings.db_path, channels),
+            Manager(settings.db_path, library, channels, settings.import_dir, clock),
+            Exporter(settings.db_path, settings.export_dir, channels, clock),
+        )

@@ -86,3 +86,15 @@ async def test_search_through_mcp(app):
         result = await client.call_tool("search_transcripts", {"query": '"line 17"'})
         hit = result.structured_content["hits"][0]
         assert hit["video_id"] == VIDEO and hit["timestamp"] == "01:08" and "**line 17**" in hit["excerpt"]
+
+
+async def test_destructive_tools_are_annotated_and_preview_first(app):
+    async with Client(create_server(app, start_worker=False)) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+        assert tools["delete_video"].annotations.destructive_hint is True
+        assert tools["search_transcripts"].annotations.read_only_hint is True
+        await client.call_tool("get_transcript", {"video": VIDEO})
+        preview = await client.call_tool("delete_video", {"video": VIDEO})
+        assert preview.structured_content["status"] == "preview"
+        listed = await client.call_tool("list_saved_videos", {})
+        assert listed.structured_content["total"] == 1

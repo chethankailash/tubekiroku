@@ -79,26 +79,44 @@ def fmt_timestamp(ms: int | None) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
-def render_text(segments: list[Segment]) -> str:
-    """Join cues into timestamped paragraphs of roughly PARAGRAPH_MS each."""
-    paragraphs: list[str] = []
+def paragraphs(segments: list[Segment]) -> list[tuple[int | None, str]]:
+    """Group cues into paragraphs of roughly PARAGRAPH_MS each (10 cues each when untimed)."""
+    result: list[tuple[int | None, str]] = []
     current: list[str] = []
     para_start: int | None = None
-    for i, seg in enumerate(segments):
-        starts_new = not current or (
+    for seg in segments:
+        starts_new = (
             seg.start_ms is not None and para_start is not None and seg.start_ms - para_start >= PARAGRAPH_MS
-        )
-        if seg.start_ms is None and len(current) >= 10:
-            starts_new = True
+        ) or (seg.start_ms is None and len(current) >= 10)
         if starts_new and current:
-            paragraphs.append(f"[{fmt_timestamp(para_start)}] " + " ".join(current))
+            result.append((para_start, " ".join(current)))
             current = []
         if not current:
-            para_start = seg.start_ms if seg.start_ms is not None else (para_start if i else None)
+            para_start = seg.start_ms
         current.append(" ".join(seg.text.split()))
     if current:
-        paragraphs.append(f"[{fmt_timestamp(para_start)}] " + " ".join(current))
-    return "\n\n".join(paragraphs)
+        result.append((para_start, " ".join(current)))
+    return result
+
+
+def render_text(segments: list[Segment]) -> str:
+    """Timestamped paragraphs: '[mm:ss] text'. Untimed paragraphs carry no prefix."""
+    return "\n\n".join(
+        f"[{fmt_timestamp(start)}] {text}" if start is not None else text for start, text in paragraphs(segments)
+    )
+
+
+ORIGIN_RANK_SQL = "CASE origin WHEN 'creator' THEN 0 WHEN 'file' THEN 1 ELSE 2 END"
+
+
+def best_current_version(conn: sqlite3.Connection, video_id: str, language: str | None = None) -> sqlite3.Row | None:
+    """The version a reader should see: current, in the language if given, creator > file > auto."""
+    sql = "SELECT * FROM track_version WHERE video_id = ? AND is_current = 1"
+    params: list = [video_id]
+    if language:
+        sql += " AND (lower(language_code) = lower(?) OR lower(language_code) LIKE lower(?) || '-%')"
+        params += [language, language]
+    return conn.execute(sql + f" ORDER BY {ORIGIN_RANK_SQL}, fetched_at DESC LIMIT 1", params).fetchone()
 
 
 class Library:
@@ -132,7 +150,7 @@ class Library:
                 (meta.title, meta.channel_name, meta.channel_url, _now(), video_id),
             )
 
-    def _save_track(self, conn: sqlite3.Connection, video_id: str, track: FetchedTrack) -> int:
+    def _save_track(self, conn: sqlite3.Connection, video_id: str, track: FetchedTrack) -> tuple[int, bool]:
         """Store a fetched track. Identical content reuses the existing version; changes create a new one."""
         info, digest, now = track.info, _digest(track.cues), _now()
         with db.transaction(conn):
@@ -147,7 +165,7 @@ class Library:
             if row:
                 version_id = row["id"]
                 conn.execute("UPDATE track_version SET is_current = 1, fetched_at = ? WHERE id = ?", (now, version_id))
-                return version_id
+                return version_id, False
             version_id = conn.execute(
                 "INSERT INTO track_version (video_id, language_code, language_name, origin, source, digest,"
                 " cue_count, is_current, fetched_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
@@ -169,7 +187,7 @@ class Library:
             )
             # Indexed in the same transaction: a saved version is always searchable.
             index_version(conn, version_id, [c.text for c in track.cues])
-            return version_id
+            return version_id, True
 
     def _find_current(
         self, conn: sqlite3.Connection, video_id: str, language: str | None, origin: Origin | None
@@ -247,7 +265,26 @@ class Library:
                 known = conn.execute("SELECT metadata_fetched_at FROM video WHERE video_id = ?", (video_id,)).fetchone()
                 meta = None if known and known[0] else self.source.fetch_metadata(video_id)
             self._upsert_video(conn, video_id, meta, channel_id)
-            return self._save_track(conn, video_id, track), False
+            return self._save_track(conn, video_id, track)[0], False
+        finally:
+            conn.close()
+
+    def save_supplied_track(self, video_id: str, track: FetchedTrack, title: str | None = None) -> tuple[int, bool]:
+        """Save a user-supplied transcript (origin 'file'). Returns (version ID, created)."""
+        if not track.cues:
+            raise TubeKirokuError("invalid_input", "The transcript has no text.")
+        conn = self._conn()
+        try:
+            known = conn.execute("SELECT metadata_fetched_at FROM video WHERE video_id = ?", (video_id,)).fetchone()
+            if title:
+                meta = VideoMetadata(title, None, None)
+            else:
+                meta = None if known and known[0] else self.source.fetch_metadata(video_id)
+            if title and known:
+                conn.execute("UPDATE video SET title = ? WHERE video_id = ?", (title, video_id))
+                meta = None
+            self._upsert_video(conn, video_id, meta)
+            return self._save_track(conn, video_id, track)
         finally:
             conn.close()
 

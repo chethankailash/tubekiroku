@@ -21,9 +21,20 @@ class Settings:
     fetch_delay_s: float = 1.5
     max_import: int = 1000
 
+    import_dir_override: Path | None = None
+    export_dir_override: Path | None = None
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "library.sqlite3"
+
+    @property
+    def import_dir(self) -> Path:
+        return self.import_dir_override or self.data_dir / "inbox"
+
+    @property
+    def export_dir(self) -> Path:
+        return self.export_dir_override or self.data_dir / "exports"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -32,4 +43,6 @@ class Settings:
             proxy_url=os.environ.get("TUBEKIROKU_PROXY_URL") or None,
             fetch_delay_s=float(os.environ.get("TUBEKIROKU_FETCH_DELAY", "1.5")),
             max_import=int(os.environ.get("TUBEKIROKU_MAX_IMPORT", "1000")),
+            import_dir_override=Path(v) if (v := os.environ.get("TUBEKIROKU_IMPORT_DIR")) else None,
+            export_dir_override=Path(v) if (v := os.environ.get("TUBEKIROKU_EXPORT_DIR")) else None,
         )

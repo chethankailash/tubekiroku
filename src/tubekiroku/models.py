@@ -225,3 +225,57 @@ class SearchResult(BaseModel):
     coverage: SearchCoverage
     message: str
     next_cursor: str | None
+
+
+# ----- library management --------------------------------------------------------------------
+
+
+class SavedVideo(BaseModel):
+    video_id: str
+    title: str | None
+    channel_name: str | None
+    url: str
+    tracks: list[str] = Field(description="Current tracks as 'language/origin', e.g. 'en/creator'.")
+    segments: int = Field(description="Segments in the preferred current track.")
+    fetched_at: str | None
+
+
+class SavedVideoList(BaseModel):
+    videos: list[SavedVideo]
+    total: int
+    next_cursor: str | None
+
+
+class FileImportResult(BaseModel):
+    status: Literal["saved", "unchanged"]
+    video_id: str
+    title: str | None
+    version: str
+    language: str
+    origin: Literal["file"] = "file"
+    format: Literal["srt", "vtt", "txt"]
+    segments: int
+    timed: bool = Field(description="False for plain text: no timestamps or jump links.")
+    source: str
+    message: str
+
+
+class ExportResult(BaseModel):
+    path: str = Field(description="Absolute path of the export on the machine running TubeKiroku.")
+    format: Literal["markdown", "text"]
+    layout: Literal["zip", "combined"]
+    timestamps: bool
+    videos_exported: int
+    videos_missing: int = Field(description="Videos in scope without a transcript; listed in the manifest.")
+    bytes: int
+    message: str
+
+
+class DeleteResult(BaseModel):
+    status: Literal["preview", "deleted"]
+    message: str
+    videos: int
+    versions: int
+    segments: int
+    channel: ChannelSummary | None = None
+    cancelled_jobs: list[str] = []
