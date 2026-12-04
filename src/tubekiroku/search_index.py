@@ -32,23 +32,3 @@ def index_version(conn: sqlite3.Connection, version_id: int, texts: Sequence[str
             for first, last in windows(len(texts))
         ],
     )
-
-
-def backfill_index(conn: sqlite3.Connection) -> int:
-    """Index versions saved before search existed (or whose passages were lost). Returns the count."""
-    missing = [
-        r[0]
-        for r in conn.execute(
-            "SELECT id FROM track_version tv WHERE NOT EXISTS (SELECT 1 FROM passage p WHERE p.version_id = tv.id)"
-        )
-    ]
-    for version_id in missing:
-        texts = [r[0] for r in conn.execute("SELECT text FROM cue WHERE version_id = ? ORDER BY idx", (version_id,))]
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            index_version(conn, version_id, texts)
-        except BaseException:
-            conn.execute("ROLLBACK")
-            raise
-        conn.execute("COMMIT")
-    return len(missing)

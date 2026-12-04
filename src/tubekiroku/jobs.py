@@ -356,6 +356,11 @@ class Jobs:
         conn = self._conn()
         try:
             row = self._job_row(conn, job_ref)
+            retryable = conn.execute(
+                "SELECT count(*) FROM job_item WHERE job_id = ? AND status IN ('failed', 'retry')", (row["id"],)
+            ).fetchone()[0]
+            if row["status"] == "completed" and not retryable:
+                return self.status(job_ref, limit=0)  # nothing to retry; keep the finished job as it is
             with db.transaction(conn):
                 conn.execute(
                     "UPDATE job_item SET status = 'pending', attempts = 0, next_attempt_at = NULL, updated_at = ?"
@@ -575,7 +580,6 @@ class JobWorker:
         self.jobs = jobs
         self.idle_s = idle_s
         self._wake = threading.Event()
-        self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         jobs.on_new_work = self._wake.set
 
@@ -584,12 +588,8 @@ class JobWorker:
             self._thread = threading.Thread(target=self._loop, name="tubekiroku-jobs", daemon=True)
             self._thread.start()
 
-    def stop(self) -> None:
-        self._stop.set()
-        self._wake.set()
-
     def _loop(self) -> None:
-        while not self._stop.is_set():
+        while True:
             try:
                 worked = self.jobs.step()
             except Exception:  # noqa: BLE001 - keep the worker alive; the job stays leased until expiry

@@ -149,6 +149,16 @@ def test_persistent_block_stops_job_and_retry_resumes(app, channel, source, cloc
     assert app.jobs.status(job.job_id, limit=0).status == "completed"
 
 
+def test_retrying_a_completed_job_with_nothing_to_retry_changes_nothing(app, channel, clock):
+    job = start(app, scope="latest", limit=2)
+    run(app.jobs)
+    done = app.jobs.status(job.job_id, limit=0)
+    clock.advance(60)
+    again = app.jobs.retry(job.job_id)
+    assert again.status == "completed" and again.finished_at == done.finished_at
+    assert not app.jobs.step()
+
+
 def test_cancel_stops_work_and_keeps_saved_transcripts(app, channel):
     job = start(app, scope="latest", limit=10)
     for _ in range(4):

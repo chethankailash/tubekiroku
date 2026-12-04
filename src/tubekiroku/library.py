@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 import hashlib
-import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from tubekiroku import db
+from tubekiroku import cursors, db
 from tubekiroku.errors import TubeKirokuError
 from tubekiroku.models import (
     LanguageList,
@@ -22,7 +19,7 @@ from tubekiroku.models import (
     TranscriptPage,
     VideoInfo,
 )
-from tubekiroku.search_index import backfill_index, index_version
+from tubekiroku.search_index import index_version
 from tubekiroku.sources.base import FetchedTrack, Origin, TranscriptSource, VideoMetadata
 from tubekiroku.urls import parse_video_id, watch_url
 
@@ -53,22 +50,6 @@ def parse_version_label(label: str) -> int:
 
 
 DEFAULT_PAGE_SEGMENTS = 300
-
-
-def encode_cursor(version_id: int, offset: int, fmt: Format, page_size: int) -> str:
-    raw = json.dumps({"v": version_id, "o": offset, "f": fmt, "n": page_size}, separators=(",", ":")).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-
-
-def decode_cursor(cursor: str) -> tuple[int, int, Format, int]:
-    try:
-        data = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
-        fmt = data["f"]
-        if fmt not in ("segments", "text"):
-            raise ValueError(fmt)
-        return int(data["v"]), int(data["o"]), fmt, int(data.get("n", DEFAULT_PAGE_SEGMENTS))
-    except (binascii.Error, ValueError, KeyError, TypeError) as exc:
-        raise TubeKirokuError("cursor_invalid", "Cursor is malformed. Restart without a cursor.") from exc
 
 
 def fmt_timestamp(ms: int | None) -> str:
@@ -123,11 +104,7 @@ class Library:
     def __init__(self, db_path: Path, source: TranscriptSource) -> None:
         self.db_path = db_path
         self.source = source
-        conn = db.open_db(db_path)  # create and migrate eagerly
-        try:
-            backfill_index(conn)
-        finally:
-            conn.close()
+        db.open_db(db_path).close()  # create and migrate eagerly
 
     def _conn(self) -> sqlite3.Connection:
         return db.open_db(self.db_path)
@@ -300,7 +277,10 @@ class Library:
         refresh: bool = False,
     ) -> TranscriptPage:
         if cursor:
-            version_id, offset, fmt, cursor_page = decode_cursor(cursor)
+            data = cursors.decode(cursor, ("v", "o", "f", "n"))
+            if data["f"] not in ("segments", "text"):
+                raise TubeKirokuError("cursor_invalid", "Cursor is malformed. Restart without a cursor.")
+            version_id, offset, fmt, cursor_page = int(data["v"]), int(data["o"]), data["f"], int(data["n"])
             max_segments = max_segments or cursor_page
         else:
             if not video:
@@ -341,7 +321,9 @@ class Library:
             segments=page if fmt == "segments" else None,
             text=render_text(page) if fmt == "text" else None,
             end_of_transcript=done,
-            next_cursor=None if done else encode_cursor(version_id, next_offset, fmt, max_segments),
+            next_cursor=None
+            if done
+            else cursors.encode({"v": version_id, "o": next_offset, "f": fmt, "n": max_segments}),
         )
 
     def get_segment(

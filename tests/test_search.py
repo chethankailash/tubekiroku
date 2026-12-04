@@ -179,19 +179,6 @@ def test_language_filter(app, source):
     assert app.search.search("welt", language="en").hits == []
 
 
-def test_existing_libraries_are_backfilled(app, settings, source, channel_source, clock):
-    from tubekiroku.app import App
-
-    source.add("BACKFILL001", cues("vector clocks explained"))
-    app.library.ensure_transcript("BACKFILL001")
-    conn = app.jobs._conn()
-    conn.execute("DELETE FROM passage")  # as if saved before the search index existed
-    conn.close()
-    assert app.search.search("vector clocks").hits == []
-    reopened = App.build(settings, source, channel_source, clock=clock, sleep=lambda s: None)
-    assert [h.video_id for h in reopened.search.search("vector clocks").hits] == ["BACKFILL001"]
-
-
 def test_deleting_a_version_removes_it_from_the_index(lib):
     conn = lib.jobs._conn()
     conn.execute("DELETE FROM track_version WHERE video_id = 'CPPVIDEO001'")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -57,8 +57,6 @@ class _Hit:
     version_id: int
     first: int
     last: int
-    score: float
-    passages: list[int] = field(default_factory=list)
 
 
 class Search:
@@ -157,7 +155,7 @@ class Search:
             exact_sql = ""
         # One version per video: the best current track in the requested language.
         sql = (
-            "SELECT p.id, p.version_id, p.first_idx, p.last_idx, tv.video_id, bm25(passage_fts) AS score"
+            "SELECT p.version_id, p.first_idx, p.last_idx, tv.video_id, bm25(passage_fts) AS score"
             " FROM passage_fts JOIN passage p ON p.id = passage_fts.rowid"
             " JOIN track_version tv ON tv.id = p.version_id"
             " WHERE passage_fts MATCH ? AND tv.id = (SELECT t2.id FROM track_version t2 WHERE t2.video_id = tv.video_id"
@@ -187,7 +185,7 @@ class Search:
                 if per_video_count.get(vid, 0) >= per_video:
                     continue
                 per_video_count[vid] = per_video_count.get(vid, 0) + 1
-                merged.append(_Hit(r["version_id"], r["first_idx"], r["last_idx"], r["score"]))
+                merged.append(_Hit(r["version_id"], r["first_idx"], r["last_idx"]))
         return merged[:need]
 
     @staticmethod

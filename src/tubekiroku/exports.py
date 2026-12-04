@@ -218,7 +218,7 @@ class Exporter:
             with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
                 for e in ready:
                     e.file = safe_filename(e.title, e.video_id, ext)
-                    while e.file.lower() in used:  # same title and ID cannot collide, but be safe
+                    while e.file.lower() in used:  # IDs differing only in case collide on macOS/Windows
                         e.file = f"_{e.file}"
                     used.add(e.file.lower())
                     zf.writestr(e.file, docs[e.video_id][0])
