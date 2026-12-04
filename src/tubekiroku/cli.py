@@ -9,9 +9,7 @@ from tubekiroku.server import create_server
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        prog="tubekiroku", description="Self-hosted YouTube transcript MCP server"
-    )
+    parser = argparse.ArgumentParser(prog="tubekiroku", description="Self-hosted YouTube transcript MCP server")
     parser.add_argument(
         "--transport",
         choices=["stdio", "http"],
