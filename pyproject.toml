@@ -1,0 +1,40 @@
+[project]
+name = "tubekiroku"
+version = "0.1.0"
+description = "Self-hosted MCP server for YouTube transcripts: fetch, search and cite videos from ChatGPT, Claude and other MCP clients."
+readme = "README.md"
+authors = [
+    { name = "Chethan Kailashnath" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "mcp[cli]>=2.3.0",
+    "pydantic>=2.14.4",
+    "youtube-transcript-api>=1.2.6",
+]
+
+[project.scripts]
+tubekiroku = "tubekiroku:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
