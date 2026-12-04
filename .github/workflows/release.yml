@@ -1,0 +1,72 @@
+# Push a tag like v0.1.0 to publish the Docker image, the PyPI package and the MCP Registry entry.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches pyproject.toml and server.json
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PY=$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)
+          SJ=$(jq -r .version server.json)
+          PK=$(jq -r '.packages[] | select(.registryType=="pypi") | .version' server.json)
+          OCI=$(jq -r '.packages[] | select(.registryType=="oci") | .identifier' server.json)
+          echo "tag=$TAG pyproject=$PY server.json=$SJ pypi=$PK oci=$OCI"
+          [ "$TAG" = "$PY" ] && [ "$TAG" = "$SJ" ] && [ "$TAG" = "$PK" ] && [ "${OCI##*:}" = "$TAG" ]
+
+  docker:
+    needs: check
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+
+  pypi:
+    needs: check
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tubekiroku/
+    permissions:
+      id-token: write  # PyPI trusted publishing, no API token stored
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  mcp-registry:
+    needs: [docker, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # GitHub OIDC login to the MCP Registry
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install mcp-publisher (checksum verified)
+        run: |
+          BASE="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          FILE=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL -o "$FILE" "$BASE/$FILE"
+          curl -fsSL -o sums.txt "$BASE/registry_${MCP_PUBLISHER_VERSION#v}_checksums.txt"
+          grep " $FILE\$" sums.txt | sha256sum -c -
+          tar xzf "$FILE" mcp-publisher
+      - name: Wait for PyPI to serve the new version
+        run: |
+          V=$(jq -r .version server.json)
+          for i in $(seq 1 30); do
+            curl -fs "https://pypi.org/pypi/tubekiroku/$V/json" >/dev/null && exit 0; sleep 10
+          done
+          exit 1
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

@@ -237,8 +237,15 @@ Start one with <code>docker compose --profile tunnel up -d</code>, or point your
                 )
             rows = "".join(self._hit_card(h) for h in result.hits)
             cov = result.coverage
-            body = f"""<h1>Search</h1>{search_form}<p class="muted small">{esc(result.message)}
-Searched {cov.searchable_videos} of {cov.videos_in_scope} videos.</p>{rows or "<p>No matches.</p>"}"""
+            notes = [f"Searched {cov.searchable_videos} of {cov.videos_in_scope} videos."]
+            if cov.without_transcript:
+                notes.append(f"{cov.without_transcript} have no transcript.")
+            if cov.active_jobs:
+                notes.append("Imports are still running, so results may be incomplete.")
+            if result.match == "any":
+                notes.append("No passage had every word, so these match some of them.")
+            body = f"""<h1>Search</h1>{search_form}<p class="muted small">{esc(" ".join(notes))}</p>
+{rows or "<p>No matches.</p>"}"""
             return self.page(request, "Search", "library", body)
 
         listing = await run_in_threadpool(self.app.manager.list_videos, channel, cursor, 50)
@@ -287,7 +294,7 @@ Searched {cov.searchable_videos} of {cov.videos_in_scope} videos.</p>{rows or "<
             f"""<tr><td><a href="{esc(c.url)}" target="_blank" rel="noopener">{esc(c.title or c.channel_id)}</a>
 <div class="muted small">{esc(c.handle)}</div></td><td class="small">{c.saved_transcripts} / {c.known_videos}</td>
 <td class="small"><a href="/library?channel={quote(c.channel_id)}">Browse</a></td>
-<td class="row">{self.form("refresh-channel", {"channel": c.channel_id}, "Refresh")}
+<td><div class="row">{self.form("refresh-channel", {"channel": c.channel_id}, "Refresh")}
 {
                 self.form(
                     "delete-channel",
@@ -296,7 +303,7 @@ Searched {cov.searchable_videos} of {cov.videos_in_scope} videos.</p>{rows or "<
                     "danger",
                     f"Delete {c.title or c.channel_id}, its import history and its saved transcripts?",
                 )
-            }</td></tr>"""
+            }</div></td></tr>"""
             for c in saved.channels
         )
         job_rows = ""

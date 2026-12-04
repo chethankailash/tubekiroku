@@ -2,7 +2,7 @@ name: Docker image
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+  workflow_call:  # from release.yml for version tags
   workflow_dispatch:
 
 permissions:

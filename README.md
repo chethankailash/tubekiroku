@@ -1,5 +1,11 @@
 # TubeKiroku
 
+<!-- mcp-name: io.github.chethankailash/tubekiroku -->
+
+[![CI](https://github.com/chethankailash/tubekiroku/actions/workflows/ci.yml/badge.svg)](https://github.com/chethankailash/tubekiroku/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/tubekiroku)](https://pypi.org/project/tubekiroku/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 **A self-hosted MCP server for YouTube transcripts.** Connect it to Claude, ChatGPT or any other
 [Model Context Protocol](https://modelcontextprotocol.io) client, then ask for a video's transcript,
 read it page by page, and cite the exact moment behind an answer.
@@ -32,14 +38,19 @@ keeps them in a local library, and returns them with timestamps so every claim c
 
 ## Status
 
-Early development, feature-complete for a first release. Remaining:
+Version 0.1: single videos, channel imports as resumable background jobs, full-text search with
+timestamped results, export, file import, deletion, a Docker image with a local dashboard, and a protected
+tunnel for ChatGPT and claude.ai. See the [changelog](CHANGELOG.md).
 
-- [x] Single videos: metadata, caption languages, paginated transcripts, timed passages
-- [x] Channel imports as resumable background jobs
-- [x] Full-text search across your library with timestamped results
-- [x] Export (TXT / Markdown / ZIP), file import (SRT / VTT / TXT), deletion
-- [x] Docker image with HTTP transport, local dashboard, and a protected tunnel for ChatGPT / claude.ai
-- [ ] PyPI release and MCP Registry listing
+## Dashboard
+
+`docker compose up` also serves a local dashboard for connecting assistants and managing the library.
+
+| Search your library | Channel imports |
+| --- | --- |
+| ![Search results with highlighted matches and timestamp links](https://raw.githubusercontent.com/chethankailash/tubekiroku/main/docs/screenshots/search.png) | ![Channel imports with progress](https://raw.githubusercontent.com/chethankailash/tubekiroku/main/docs/screenshots/imports.png) |
+| **Connect an assistant** | **Exports** |
+| ![Connection settings for each assistant](https://raw.githubusercontent.com/chethankailash/tubekiroku/main/docs/screenshots/home.png) | ![Exports page](https://raw.githubusercontent.com/chethankailash/tubekiroku/main/docs/screenshots/exports.png) |
 
 ## Install
 
@@ -94,18 +105,18 @@ an ngrok static domain against port 8001 of the container and set `TUBEKIROKU_PU
 
 ### Without Docker
 
-Requires [uv](https://docs.astral.sh/uv/). Not on PyPI yet, so run it from GitHub:
+Requires [uv](https://docs.astral.sh/uv/):
 
 ```bash
 # stdio, e.g. for Claude Code
-claude mcp add tubekiroku -- uvx --from git+https://github.com/chethankailash/tubekiroku tubekiroku
+claude mcp add tubekiroku -- uvx tubekiroku
 
 # HTTP + dashboard on http://127.0.0.1:8000
-uvx --from git+https://github.com/chethankailash/tubekiroku tubekiroku --transport http
+uvx tubekiroku --transport http
 ```
 
-For Claude Desktop without Docker, use `"command": "uvx"` with
-`"args": ["--from", "git+https://github.com/chethankailash/tubekiroku", "tubekiroku"]`.
+For Claude Desktop without Docker, use `"command": "uvx"` with `"args": ["tubekiroku"]`.
+`pip install tubekiroku` works too.
 
 ### Security model
 

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.chethankailash/tubekiroku",
+  "title": "TubeKiroku",
+  "description": "Fetch, search and cite YouTube transcripts. Import whole channels into a local searchable library.",
+  "repository": {
+    "url": "https://github.com/chethankailash/tubekiroku",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "tubekiroku",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "TUBEKIROKU_DATA_DIR",
+          "description": "Folder for the transcript library (default ~/.local/share/tubekiroku)",
+          "isRequired": false
+        },
+        {
+          "name": "TUBEKIROKU_PROXY_URL",
+          "description": "Optional HTTP(S) proxy for YouTube requests",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/chethankailash/tubekiroku:0.1.0",
+      "runtimeHint": "docker",
+      "transport": { "type": "stdio" },
+      "runtimeArguments": [
+        { "type": "named", "name": "-v", "value": "tubekiroku-data:/data" }
+      ],
+      "packageArguments": [
+        { "type": "named", "name": "--transport", "value": "stdio" }
+      ]
+    }
+  ]
+}

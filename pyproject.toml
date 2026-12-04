@@ -9,12 +9,29 @@ authors = [
     { name = "Chethan Kailashnath" }
 ]
 requires-python = ">=3.12"
+keywords = ["mcp", "model-context-protocol", "youtube", "transcripts", "captions", "claude", "chatgpt"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Text Processing :: Indexing",
+]
 dependencies = [
     "mcp[cli]>=2.3.0",
     "pydantic>=2.14.4",
     "youtube-transcript-api>=1.2.6",
     "yt-dlp>=2026.11.23",
 ]
+
+[project.urls]
+Homepage = "https://github.com/chethankailash/tubekiroku"
+Issues = "https://github.com/chethankailash/tubekiroku/issues"
+Changelog = "https://github.com/chethankailash/tubekiroku/blob/main/CHANGELOG.md"
 
 [project.scripts]
 tubekiroku = "tubekiroku:main"

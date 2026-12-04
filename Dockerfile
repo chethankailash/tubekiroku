@@ -11,7 +11,8 @@ RUN uv sync --frozen --no-dev --no-editable
 FROM python:3.12-slim
 LABEL org.opencontainers.image.source="https://github.com/chethankailash/tubekiroku" \
       org.opencontainers.image.description="Self-hosted MCP server for YouTube transcripts" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT" \
+      io.modelcontextprotocol.server.name="io.github.chethankailash/tubekiroku"
 RUN useradd --create-home --uid 10001 tubekiroku && mkdir /data && chown tubekiroku:tubekiroku /data
 COPY --from=build /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
