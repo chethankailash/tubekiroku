@@ -78,3 +78,11 @@ async def test_import_flow_through_mcp(app, channel_source, source):
         assert saved.structured_content["channels"][0]["saved_transcripts"] == 3
         missing = await client.call_tool("get_job_status", {"job_id": "job_99"})
         assert missing.is_error and '"not_found"' in missing.content[0].text
+
+
+async def test_search_through_mcp(app):
+    async with Client(create_server(app, start_worker=False)) as client:
+        await client.call_tool("get_transcript", {"video": VIDEO})
+        result = await client.call_tool("search_transcripts", {"query": '"line 17"'})
+        hit = result.structured_content["hits"][0]
+        assert hit["video_id"] == VIDEO and hit["timestamp"] == "01:08" and "**line 17**" in hit["excerpt"]

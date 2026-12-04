@@ -7,9 +7,12 @@ read it page by page, and cite the exact moment behind an answer.
 > *Kiroku* (記録) is Japanese for "record".
 
 ```
-You:       What command does this tutorial use to deploy? https://youtu.be/...
-Assistant: (calls get_transcript) At 12:34 the presenter runs `docker stack deploy ...`
-           ▶ https://www.youtube.com/watch?v=...&t=754s
+You:       Import the latest 50 videos from @somedevchannel.
+Assistant: (import_channel, preview) That's 50 of 312 uploads. Start the import?
+You:       Yes. ... Which videos explain Docker Swarm?
+Assistant: (search_transcripts) Three videos cover it; 48 of 50 were searchable:
+           • "Swarm in 10 minutes" at 2:24: "now let's look at **docker swarm** mode..."
+             ▶ https://www.youtube.com/watch?v=...&t=144s
 ```
 
 ## Why
@@ -29,11 +32,11 @@ keeps them in a local library, and returns them with timestamps so every claim c
 
 ## Status
 
-Early development. Working today: single videos and channel imports. In progress:
+Early development. Working today: single videos, channel imports and search. In progress:
 
 - [x] Single videos: metadata, caption languages, paginated transcripts, timed passages
 - [x] Channel imports as resumable background jobs
-- [ ] Full-text search across your library with timestamped results
+- [x] Full-text search across your library with timestamped results
 - [ ] Export (TXT / Markdown / ZIP), file import (SRT / VTT / TXT), deletion
 - [ ] Docker image with HTTP transport, local setup page, and a tunnel profile for ChatGPT
 - [ ] PyPI release and MCP Registry listing
@@ -80,6 +83,7 @@ ChatGPT and claude.ai on the web reach MCP servers from their own cloud, so they
 | `list_languages` | List caption tracks: language, origin (creator or automatic), saved or not. |
 | `get_transcript` | The full transcript, one page at a time, as timestamped paragraphs or timed segments with jump links. |
 | `get_transcript_segment` | The passage around a moment, with surrounding context, to verify a quote before citing it. |
+| `search_transcripts` | Search saved transcripts (all, one channel, or chosen videos). Ranked passages with timestamp, jump link, highlighted excerpt, and how many videos in scope were searchable. |
 | `get_channel_info` | Resolve a channel URL, `@handle` or ID: title, estimated uploads, how much is saved. |
 | `list_channel_videos` | A channel's uploads, newest first (Shorts and past streams included), paged. |
 | `import_channel` | Save transcripts for the latest N or all uploads as a background job. Previews first; starts only with `confirm=true`. |
@@ -92,6 +96,16 @@ ChatGPT and claude.ai on the web reach MCP servers from their own cloud, so they
 Errors are returned as JSON with a stable `code` (`invalid_input`, `no_captions`,
 `language_unavailable`, `video_unavailable`, `empty_track`, `blocked`, `network_error`,
 `upstream_error`, `cursor_invalid`) and a `retryable` flag.
+
+### Search
+
+Every saved transcript is indexed (SQLite FTS5) as overlapping windows of consecutive captions, so a
+phrase split across two caption lines still matches. Queries can be keywords, `"quoted phrases"` or a
+plain question: filler words are dropped, word forms are stemmed (`deploying` finds `deploy`), and
+technical tokens such as `C++`, `--force` or `node.js` must match literally. If no passage contains every
+term, the search says so and falls back to passages with any of them. Each result points at the caption
+where the match begins, and the response reports coverage: how many videos in scope were searchable,
+which had no transcript, and whether an import is still adding videos.
 
 ### Channel imports
 
@@ -123,6 +137,7 @@ out (`TUBEKIROKU_FETCH_DELAY`) to keep the load on YouTube light.
 
 ```
 MCP client ──tools──▶ server.py ──┬──▶ library.py ───▶ SQLite: videos, transcript versions, cues
+                                  ├──▶ search.py           passage index (FTS5)
                                   ├──▶ channels.py         channels, channel membership
                                   └──▶ jobs.py ◀── worker   import jobs and per-video items
                                           │

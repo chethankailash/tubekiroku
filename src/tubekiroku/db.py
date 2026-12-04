@@ -107,6 +107,26 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX job_item_queue ON job_item (job_id, status, position);
     """,
+    # 3: full-text search over overlapping windows of cues (phrases may span cue boundaries)
+    """
+    CREATE TABLE passage (
+        id         INTEGER PRIMARY KEY,
+        version_id INTEGER NOT NULL REFERENCES track_version(id) ON DELETE CASCADE,
+        first_idx  INTEGER NOT NULL,
+        last_idx   INTEGER NOT NULL,
+        text       TEXT NOT NULL
+    );
+    CREATE INDEX passage_version ON passage (version_id, first_idx);
+    CREATE VIRTUAL TABLE passage_fts USING fts5(
+        text, content='passage', content_rowid='id', tokenize='porter unicode61 remove_diacritics 2'
+    );
+    CREATE TRIGGER passage_ai AFTER INSERT ON passage BEGIN
+        INSERT INTO passage_fts (rowid, text) VALUES (new.id, new.text);
+    END;
+    CREATE TRIGGER passage_ad AFTER DELETE ON passage BEGIN
+        INSERT INTO passage_fts (passage_fts, rowid, text) VALUES ('delete', old.id, old.text);
+    END;
+    """,
 ]
 
 

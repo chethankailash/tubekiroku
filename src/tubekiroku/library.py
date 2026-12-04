@@ -22,6 +22,7 @@ from tubekiroku.models import (
     TranscriptPage,
     VideoInfo,
 )
+from tubekiroku.search_index import backfill_index, index_version
 from tubekiroku.sources.base import FetchedTrack, Origin, TranscriptSource, VideoMetadata
 from tubekiroku.urls import parse_video_id, watch_url
 
@@ -70,7 +71,7 @@ def decode_cursor(cursor: str) -> tuple[int, int, Format, int]:
         raise TubeKirokuError("cursor_invalid", "Cursor is malformed. Restart without a cursor.") from exc
 
 
-def _fmt_ts(ms: int | None) -> str:
+def fmt_timestamp(ms: int | None) -> str:
     if ms is None:
         return "--:--"
     s = ms // 1000
@@ -90,13 +91,13 @@ def render_text(segments: list[Segment]) -> str:
         if seg.start_ms is None and len(current) >= 10:
             starts_new = True
         if starts_new and current:
-            paragraphs.append(f"[{_fmt_ts(para_start)}] " + " ".join(current))
+            paragraphs.append(f"[{fmt_timestamp(para_start)}] " + " ".join(current))
             current = []
         if not current:
             para_start = seg.start_ms if seg.start_ms is not None else (para_start if i else None)
         current.append(" ".join(seg.text.split()))
     if current:
-        paragraphs.append(f"[{_fmt_ts(para_start)}] " + " ".join(current))
+        paragraphs.append(f"[{fmt_timestamp(para_start)}] " + " ".join(current))
     return "\n\n".join(paragraphs)
 
 
@@ -104,7 +105,11 @@ class Library:
     def __init__(self, db_path: Path, source: TranscriptSource) -> None:
         self.db_path = db_path
         self.source = source
-        db.open_db(db_path).close()  # create and migrate eagerly
+        conn = db.open_db(db_path)  # create and migrate eagerly
+        try:
+            backfill_index(conn)
+        finally:
+            conn.close()
 
     def _conn(self) -> sqlite3.Connection:
         return db.open_db(self.db_path)
@@ -162,6 +167,8 @@ class Library:
                 "INSERT INTO cue (version_id, idx, start_ms, end_ms, text) VALUES (?, ?, ?, ?, ?)",
                 [(version_id, i, c.start_ms, c.end_ms, c.text) for i, c in enumerate(track.cues)],
             )
+            # Indexed in the same transaction: a saved version is always searchable.
+            index_version(conn, version_id, [c.text for c in track.cues])
             return version_id
 
     def _find_current(

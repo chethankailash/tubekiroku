@@ -24,6 +24,7 @@ from tubekiroku.models import (
     JobStatus,
     LanguageList,
     SavedChannelList,
+    SearchResult,
     SegmentWindow,
     TranscriptPage,
     VideoInfo,
@@ -74,7 +75,7 @@ Language = Annotated[
 
 def create_server(app: App | None = None, *, start_worker: bool = True) -> MCPServer:
     app = app or App.build(Settings.from_env())
-    settings, library, channels, jobs = app.settings, app.library, app.channels, app.jobs
+    settings, library, channels, jobs, search = app.settings, app.library, app.channels, app.jobs, app.search
     if start_worker:
         JobWorker(jobs).start()  # resumes unfinished imports from earlier sessions too
     mcp = MCPServer(name="tubekiroku", version=__version__, instructions=INSTRUCTIONS)
@@ -141,6 +142,35 @@ def create_server(app: App | None = None, *, start_worker: bool = True) -> MCPSe
         Use it to verify or expand a quote before citing it.
         """
         return library.get_segment(version, video, language, start_ms, end_ms, context_ms)
+
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    @_tool_errors
+    def search_transcripts(
+        query: Annotated[
+            str,
+            Field(
+                description='Keywords, e.g. docker swarm deploy. Quote exact phrases: "rolling update". '
+                "Technical tokens like C++ or --force are matched literally."
+            ),
+        ],
+        channel: Annotated[str | None, Field(description="Limit to a saved channel (URL, @handle or ID).")] = None,
+        videos: Annotated[list[str] | None, Field(description="Limit to these video URLs or IDs.")] = None,
+        language: Language = None,
+        match: Annotated[
+            Literal["auto", "all", "any"],
+            Field(description="'all' terms, 'any' term, or 'auto': all, falling back to any if nothing matches."),
+        ] = "auto",
+        per_video: Annotated[int, Field(ge=1, le=20, description="Most hits from a single video.")] = 3,
+        limit: Annotated[int, Field(ge=1, le=50)] = 10,
+        cursor: Annotated[str | None, Field(description="next_cursor from a previous search.")] = None,
+    ) -> SearchResult:
+        """Search saved transcripts and return ranked passages with timestamps and jump links.
+
+        Searches only what is in the library: fetch videos or import a channel first. The coverage field
+        says how many videos in scope were searchable; mention gaps to the user. Results are a ranked
+        selection, not an exhaustive review.
+        """
+        return search.search(query, channel, videos, language, match, per_video, limit, cursor)
 
     @mcp.tool(annotations=READ_ONLY)
     @_tool_errors

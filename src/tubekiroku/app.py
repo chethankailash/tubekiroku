@@ -11,6 +11,7 @@ from tubekiroku.clock import Clock, utcnow
 from tubekiroku.config import Settings
 from tubekiroku.jobs import JobConfig, Jobs
 from tubekiroku.library import Library
+from tubekiroku.search import Search
 from tubekiroku.sources.base import ChannelSource, TranscriptSource
 
 
@@ -20,6 +21,7 @@ class App:
     library: Library
     channels: Channels
     jobs: Jobs
+    search: Search
 
     @classmethod
     def build(
@@ -42,4 +44,4 @@ class App:
         channels = Channels(settings.db_path, channel_source, clock)
         config = JobConfig(fetch_delay_s=settings.fetch_delay_s, max_import=settings.max_import)
         jobs = Jobs(settings.db_path, library, channels, channel_source, config, clock, sleep)
-        return cls(settings, library, channels, jobs)
+        return cls(settings, library, channels, jobs, Search(settings.db_path, channels))

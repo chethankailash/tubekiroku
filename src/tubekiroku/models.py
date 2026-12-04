@@ -190,3 +190,38 @@ class JobStatus(BaseModel):
 
 class JobList(BaseModel):
     jobs: list[JobStatus]
+
+
+# ----- search --------------------------------------------------------------------------------
+
+
+class SearchHit(BaseModel):
+    video_id: str
+    title: str | None
+    channel_name: str | None
+    version: str
+    language: str
+    timestamp: str = Field(description="Where the first matching words are spoken, e.g. '12:34'.")
+    start_ms: int | None
+    end_ms: int | None
+    url: str | None = Field(description="Watch link that jumps to the match.")
+    excerpt: str = Field(description="The matching passage; matched words are wrapped in **double asterisks**.")
+    segment_ids: list[str] = Field(description="First and last cue of the passage within the version.")
+
+
+class SearchCoverage(BaseModel):
+    videos_in_scope: int = Field(description="Videos known in the searched scope.")
+    searchable_videos: int = Field(description="Of those, videos with a saved, indexed transcript.")
+    without_transcript: int
+    active_jobs: list[str] = Field(description="Imports still adding videos to this scope.")
+
+
+class SearchResult(BaseModel):
+    query: str
+    scope: str
+    match: Literal["all", "any"] = Field(description="'all': every term matched. 'any': fell back to any term.")
+    terms: list[str] = Field(description="Terms actually searched, after dropping filler words.")
+    hits: list[SearchHit]
+    coverage: SearchCoverage
+    message: str
+    next_cursor: str | None
