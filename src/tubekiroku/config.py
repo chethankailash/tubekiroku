@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +28,18 @@ class Settings:
     @property
     def db_path(self) -> Path:
         return self.data_dir / "library.sqlite3"
+
+    def connector_secret(self) -> str:
+        """Secret for the public MCP endpoint: TUBEKIROKU_SECRET, or generated once and kept in the data dir."""
+        if env := os.environ.get("TUBEKIROKU_SECRET"):
+            return env
+        path = self.data_dir / "connector-secret"
+        if not path.exists():
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(secrets.token_urlsafe(24))
+        return path.read_text().strip()
 
     @property
     def import_dir(self) -> Path:

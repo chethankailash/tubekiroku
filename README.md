@@ -32,48 +32,93 @@ keeps them in a local library, and returns them with timestamps so every claim c
 
 ## Status
 
-Early development. Working today: single videos, channel imports, search, export, file import and deletion. In progress:
+Early development, feature-complete for a first release. Remaining:
 
 - [x] Single videos: metadata, caption languages, paginated transcripts, timed passages
 - [x] Channel imports as resumable background jobs
 - [x] Full-text search across your library with timestamped results
 - [x] Export (TXT / Markdown / ZIP), file import (SRT / VTT / TXT), deletion
-- [ ] Docker image with HTTP transport, local setup page, and a tunnel profile for ChatGPT
+- [x] Docker image with HTTP transport, local dashboard, and a protected tunnel for ChatGPT / claude.ai
 - [ ] PyPI release and MCP Registry listing
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/). TubeKiroku is not on PyPI yet, so run it from GitHub.
-
-**Claude Code**
+### Docker (recommended)
 
 ```bash
-claude mcp add tubekiroku -- uvx --from git+https://github.com/chethankailash/tubekiroku tubekiroku
+curl -O https://raw.githubusercontent.com/chethankailash/tubekiroku/main/compose.yaml
+docker compose up -d
 ```
 
-**Claude Desktop, Cursor, VS Code and other stdio clients**: add to the client's MCP config
-(for Claude Desktop, `claude_desktop_config.json`):
+Open **http://localhost:8000**. The dashboard shows ready-to-copy settings for each assistant, your library
+with search, running imports, and exports to download. The MCP endpoint is `http://localhost:8000/mcp`.
+
+**Claude Code, Cursor, VS Code** connect over HTTP:
+
+```bash
+claude mcp add --transport http tubekiroku http://localhost:8000/mcp
+```
+
+**Claude Desktop and other stdio clients** can start the container themselves; it shares the same library volume:
 
 ```json
 {
   "mcpServers": {
     "tubekiroku": {
-      "command": "uvx",
-      "args": ["--from", "git+https://github.com/chethankailash/tubekiroku", "tubekiroku"]
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "-v", "tubekiroku-data:/data",
+               "ghcr.io/chethankailash/tubekiroku", "--transport", "stdio"]
     }
   }
 }
 ```
 
-**Streamable HTTP** (for clients that connect by URL):
+### ChatGPT and claude.ai (web)
+
+These assistants call MCP servers from their own cloud, so they need a public HTTPS URL. Start the optional
+Cloudflare quick tunnel:
 
 ```bash
-uvx --from git+https://github.com/chethankailash/tubekiroku tubekiroku --transport http --port 8000
-# MCP endpoint: http://127.0.0.1:8000/mcp
+docker compose --profile tunnel up -d
 ```
 
-ChatGPT and claude.ai on the web reach MCP servers from their own cloud, so they cannot see
-`localhost`. A Docker setup with a protected tunnel is planned for them.
+The dashboard then shows your connector URL, `https://<random>.trycloudflare.com/mcp/<secret>`.
+
+- **ChatGPT**: Settings → Apps & Connectors → Advanced settings → enable Developer mode, then create a
+  connector with that URL and *No authentication* (the secret is in the URL). Requires a plan with
+  developer mode.
+- **claude.ai**: Settings → Connectors → Add custom connector, and paste the URL.
+
+Quick-tunnel URLs change whenever the tunnel restarts. For a fixed address, run a named Cloudflare tunnel or
+an ngrok static domain against port 8001 of the container and set `TUBEKIROKU_PUBLIC_URL`.
+
+### Without Docker
+
+Requires [uv](https://docs.astral.sh/uv/). Not on PyPI yet, so run it from GitHub:
+
+```bash
+# stdio, e.g. for Claude Code
+claude mcp add tubekiroku -- uvx --from git+https://github.com/chethankailash/tubekiroku tubekiroku
+
+# HTTP + dashboard on http://127.0.0.1:8000
+uvx --from git+https://github.com/chethankailash/tubekiroku tubekiroku --transport http
+```
+
+For Claude Desktop without Docker, use `"command": "uvx"` with
+`"args": ["--from", "git+https://github.com/chethankailash/tubekiroku", "tubekiroku"]`.
+
+### Security model
+
+| Surface | Who can reach it | Protection |
+| --- | --- | --- |
+| Port 8000: dashboard and `/mcp` | This computer only (compose publishes it on `127.0.0.1`) | No login by design. Requests must be addressed to `localhost` (blocks DNS rebinding from web pages); every dashboard form needs a per-session CSRF token. |
+| Port 8001: public MCP endpoint | Only the tunnel, inside the compose network | Serves nothing but MCP, and only at `/mcp/<secret>` or with `Authorization: Bearer <secret>`. Everything else is 404. |
+| stdio | The client that started the process | Inherits the client's trust. |
+
+The connector secret is generated on first start (`/data/connector-secret`, readable only by the server) or
+set with `TUBEKIROKU_SECRET`. Delete the file and restart to rotate it. Anyone with the connector URL can use
+your server, so treat it like a password. Text that reaches an assistant is shared with that assistant's
+provider under its terms.
 
 ## Tools
 
@@ -150,8 +195,13 @@ out (`TUBEKIROKU_FETCH_DELAY`) to keep the load on YouTube light.
 | `TUBEKIROKU_PROXY_URL` | unset | HTTP(S) proxy for YouTube requests, if your network is blocked. |
 | `TUBEKIROKU_FETCH_DELAY` | `1.5` | Seconds to wait between transcript fetches during imports. |
 | `TUBEKIROKU_MAX_IMPORT` | `1000` | Upper limit on videos per channel import. |
-| `TUBEKIROKU_TRANSPORT` | `stdio` | `stdio` or `http`. |
-| `TUBEKIROKU_HOST` / `TUBEKIROKU_PORT` | `127.0.0.1` / `8000` | HTTP bind address. |
+| `TUBEKIROKU_TRANSPORT` | `stdio` (`http` in Docker) | `stdio`, or `http` for the HTTP endpoint and dashboard. |
+| `TUBEKIROKU_HOST` / `TUBEKIROKU_PORT` | `127.0.0.1` / `8000` | Local listener (dashboard and `/mcp`). |
+| `TUBEKIROKU_PUBLIC_PORT` | unset (`8001` in compose) | Also serve the secret-protected MCP endpoint here, for a tunnel. |
+| `TUBEKIROKU_SECRET` | generated | Connector secret for the public endpoint. |
+| `TUBEKIROKU_PUBLIC_URL` | unset | Your fixed public base URL, shown on the dashboard. |
+| `TUBEKIROKU_TUNNEL_METRICS` | unset | cloudflared metrics URL, used to discover a quick-tunnel address. |
+| `TUBEKIROKU_ALLOWED_HOSTS` | unset | Extra host names the local listener answers to (comma-separated). |
 
 ## How it works
 
@@ -187,6 +237,7 @@ TubeKiroku is not affiliated with or endorsed by YouTube or Google.
 git clone https://github.com/chethankailash/tubekiroku && cd tubekiroku
 uv sync
 uv run pytest            # tests use a fake source and never touch the network
+docker build -t tubekiroku:dev .
 uv run ruff check . && uv run ruff format --check .
 npx @modelcontextprotocol/inspector uv run tubekiroku   # try the tools interactively
 ```
