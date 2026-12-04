@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -36,6 +37,35 @@ class VideoMetadata:
     title: str | None
     channel_name: str | None
     channel_url: str | None
+
+
+@dataclass(frozen=True)
+class ChannelMeta:
+    channel_id: str
+    title: str | None
+    handle: str | None
+    url: str
+
+
+@dataclass(frozen=True)
+class ChannelEntry:
+    video_id: str
+    title: str | None
+    duration_s: int | None
+
+
+@dataclass
+class UploadListing:
+    """Uploads newest first. `entries` is lazy: pages are fetched as it is consumed."""
+
+    count: int | None
+    entries: Iterator[ChannelEntry]
+
+
+class ChannelSource(Protocol):
+    def resolve_channel(self, page_url: str) -> ChannelMeta: ...
+
+    def list_uploads(self, channel_id: str) -> UploadListing: ...
 
 
 class TranscriptSource(Protocol):

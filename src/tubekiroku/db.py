@@ -42,6 +42,71 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (version_id, idx)
     ) WITHOUT ROWID;
     """,
+    # 2: channels, channel membership, durable import jobs
+    """
+    CREATE TABLE channel (
+        channel_id            TEXT PRIMARY KEY,
+        title                 TEXT,
+        handle                TEXT,
+        url                   TEXT NOT NULL,
+        upload_count_estimate INTEGER,
+        created_at            TEXT NOT NULL,
+        updated_at            TEXT NOT NULL
+    );
+    CREATE INDEX channel_handle ON channel (lower(handle));
+    ALTER TABLE video ADD COLUMN channel_id TEXT;
+    CREATE INDEX video_channel ON video (channel_id);
+    CREATE TABLE channel_video (
+        channel_id    TEXT NOT NULL REFERENCES channel(channel_id) ON DELETE CASCADE,
+        video_id      TEXT NOT NULL,
+        position      INTEGER NOT NULL,
+        title         TEXT,
+        duration_s    INTEGER,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at  TEXT NOT NULL,
+        removed_at    TEXT,
+        PRIMARY KEY (channel_id, video_id)
+    );
+    CREATE TABLE job (
+        id                 INTEGER PRIMARY KEY,
+        kind               TEXT NOT NULL CHECK (kind IN ('import', 'refresh')),
+        channel_id         TEXT NOT NULL REFERENCES channel(channel_id) ON DELETE CASCADE,
+        params             TEXT NOT NULL,
+        request_key        TEXT,
+        status             TEXT NOT NULL CHECK (status IN ('queued', 'discovering', 'fetching', 'completed',
+                               'completed_with_issues', 'failed', 'cancelled')),
+        discovery_complete INTEGER NOT NULL DEFAULT 0,
+        discovery_started_at TEXT,
+        consecutive_blocks INTEGER NOT NULL DEFAULT 0,
+        error_code         TEXT,
+        error_message      TEXT,
+        next_run_at        TEXT,
+        lease_until        TEXT,
+        lease_owner        TEXT,
+        created_at         TEXT NOT NULL,
+        updated_at         TEXT NOT NULL,
+        finished_at        TEXT
+    );
+    CREATE UNIQUE INDEX job_request_key ON job (request_key) WHERE request_key IS NOT NULL;
+    CREATE INDEX job_runnable ON job (status, next_run_at);
+    CREATE TABLE job_item (
+        job_id          INTEGER NOT NULL REFERENCES job(id) ON DELETE CASCADE,
+        video_id        TEXT NOT NULL,
+        position        INTEGER NOT NULL,
+        title           TEXT,
+        status          TEXT NOT NULL CHECK (status IN ('pending', 'ready', 'absent', 'unavailable', 'retry',
+                            'failed')),
+        reused          INTEGER NOT NULL DEFAULT 0,
+        version_id      INTEGER REFERENCES track_version(id) ON DELETE SET NULL,
+        attempts        INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at TEXT,
+        error_code      TEXT,
+        error_message   TEXT,
+        updated_at      TEXT NOT NULL,
+        PRIMARY KEY (job_id, video_id)
+    );
+    CREATE INDEX job_item_queue ON job_item (job_id, status, position);
+    """,
 ]
 
 

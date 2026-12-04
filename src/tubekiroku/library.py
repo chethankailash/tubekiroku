@@ -111,11 +111,15 @@ class Library:
 
     # ----- persistence helpers -------------------------------------------------------------
 
-    def _upsert_video(self, conn: sqlite3.Connection, video_id: str, meta: VideoMetadata | None) -> None:
+    def _upsert_video(
+        self, conn: sqlite3.Connection, video_id: str, meta: VideoMetadata | None, channel_id: str | None = None
+    ) -> None:
         conn.execute(
             "INSERT INTO video (video_id, created_at) VALUES (?, ?) ON CONFLICT (video_id) DO NOTHING",
             (video_id, _now()),
         )
+        if channel_id:
+            conn.execute("UPDATE video SET channel_id = ? WHERE video_id = ?", (channel_id, video_id))
         if meta is not None:
             conn.execute(
                 "UPDATE video SET title = ?, channel_name = ?, channel_url = ?, metadata_fetched_at = ?"
@@ -206,13 +210,25 @@ class Library:
     # ----- operations used by tools ----------------------------------------------------------
 
     def ensure_transcript(
-        self, video_id: str, language: str | None = None, origin: Origin | None = None, refresh: bool = False
-    ) -> int:
-        """Return a saved version ID, fetching from the source on a miss (or when refresh is requested)."""
+        self,
+        video_id: str,
+        language: str | None = None,
+        origin: Origin | None = None,
+        refresh: bool = False,
+        *,
+        meta: VideoMetadata | None = None,
+        channel_id: str | None = None,
+    ) -> tuple[int, bool]:
+        """Return (version ID, reused). Fetches from the source on a miss or when refresh is requested.
+
+        `meta` lets callers that already know the title (channel listings) skip the metadata request.
+        """
         conn = self._conn()
         try:
             if not refresh and (row := self._find_current(conn, video_id, language, origin)):
-                return row["id"]
+                if channel_id:
+                    conn.execute("UPDATE video SET channel_id = ? WHERE video_id = ?", (channel_id, video_id))
+                return row["id"], True
             track = self.source.fetch_transcript(video_id, language, origin)
             if not track.cues:
                 raise TubeKirokuError(
@@ -220,10 +236,11 @@ class Library:
                     "The caption track came back empty. It was not saved; try again later.",
                     retryable=True,
                 )
-            known = conn.execute("SELECT metadata_fetched_at FROM video WHERE video_id = ?", (video_id,)).fetchone()
-            meta = None if known and known[0] else self.source.fetch_metadata(video_id)
-            self._upsert_video(conn, video_id, meta)
-            return self._save_track(conn, video_id, track)
+            if meta is None:
+                known = conn.execute("SELECT metadata_fetched_at FROM video WHERE video_id = ?", (video_id,)).fetchone()
+                meta = None if known and known[0] else self.source.fetch_metadata(video_id)
+            self._upsert_video(conn, video_id, meta, channel_id)
+            return self._save_track(conn, video_id, track), False
         finally:
             conn.close()
 
@@ -244,7 +261,7 @@ class Library:
         else:
             if not video:
                 raise TubeKirokuError("invalid_input", "Provide a video URL or ID, or a cursor.")
-            version_id = self.ensure_transcript(parse_video_id(video), language, origin, refresh)
+            version_id, _ = self.ensure_transcript(parse_video_id(video), language, origin, refresh)
             offset = 0
         max_segments = max_segments or DEFAULT_PAGE_SEGMENTS
         conn = self._conn()
@@ -295,7 +312,7 @@ class Library:
         if version:
             version_id = parse_version_label(version)
         elif video:
-            version_id = self.ensure_transcript(parse_video_id(video), language)
+            version_id, _ = self.ensure_transcript(parse_video_id(video), language)
         else:
             raise TubeKirokuError("invalid_input", "Provide a version or a video.")
         end_ms = start_ms + 60_000 if end_ms is None else end_ms

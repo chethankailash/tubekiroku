@@ -50,3 +50,33 @@ def watch_url(video_id: str, start_ms: int | None = None) -> str:
     if start_ms is not None:
         url += f"&t={max(start_ms, 0) // 1000}s"
     return url
+
+
+CHANNEL_ID_RE = re.compile(r"^UC[A-Za-z0-9_-]{22}$")
+HANDLE_RE = re.compile(r"^@[A-Za-z0-9._\-\u00b7\u0080-\uffff]{3,100}$")
+
+
+def channel_page_url(value: str) -> str:
+    """Canonical page URL for a channel ID, @handle, or channel URL (/channel, /@, /c, /user)."""
+    raw = (value or "").strip()
+    if CHANNEL_ID_RE.match(raw):
+        return f"https://www.youtube.com/channel/{raw}"
+    if HANDLE_RE.match(raw):
+        return f"https://www.youtube.com/{raw}"
+    url = raw if "://" in raw else f"https://{raw}"
+    parts = urlsplit(url)
+    host = _strip_host((parts.hostname or "").lower())
+    segments = [s for s in parts.path.split("/") if s]
+    if host == "youtube.com" and segments:
+        first = segments[0]
+        if first.startswith("@") and HANDLE_RE.match(first):
+            return f"https://www.youtube.com/{first}"
+        if first == "channel" and len(segments) > 1 and CHANNEL_ID_RE.match(segments[1]):
+            return f"https://www.youtube.com/channel/{segments[1]}"
+        if first in ("c", "user") and len(segments) > 1:
+            return f"https://www.youtube.com/{first}/{segments[1]}"
+    raise TubeKirokuError("invalid_input", f"Not a recognizable YouTube channel URL, @handle or channel ID: {value!r}")
+
+
+def uploads_playlist_id(channel_id: str) -> str:
+    return "UU" + channel_id[2:]

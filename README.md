@@ -29,10 +29,10 @@ keeps them in a local library, and returns them with timestamps so every claim c
 
 ## Status
 
-Early development. Working today: single-video transcripts. In progress:
+Early development. Working today: single videos and channel imports. In progress:
 
 - [x] Single videos: metadata, caption languages, paginated transcripts, timed passages
-- [ ] Channel imports as resumable background jobs
+- [x] Channel imports as resumable background jobs
 - [ ] Full-text search across your library with timestamped results
 - [ ] Export (TXT / Markdown / ZIP), file import (SRT / VTT / TXT), deletion
 - [ ] Docker image with HTTP transport, local setup page, and a tunnel profile for ChatGPT
@@ -80,11 +80,33 @@ ChatGPT and claude.ai on the web reach MCP servers from their own cloud, so they
 | `list_languages` | List caption tracks: language, origin (creator or automatic), saved or not. |
 | `get_transcript` | The full transcript, one page at a time, as timestamped paragraphs or timed segments with jump links. |
 | `get_transcript_segment` | The passage around a moment, with surrounding context, to verify a quote before citing it. |
+| `get_channel_info` | Resolve a channel URL, `@handle` or ID: title, estimated uploads, how much is saved. |
+| `list_channel_videos` | A channel's uploads, newest first (Shorts and past streams included), paged. |
+| `import_channel` | Save transcripts for the latest N or all uploads as a background job. Previews first; starts only with `confirm=true`. |
+| `refresh_channel` | Re-run a channel's last import to pick up new uploads; saved transcripts are reused. |
+| `get_job_status` | Phase, totals per outcome (ready, absent, unavailable, retry, failed), per-video results and next steps. |
+| `list_jobs` / `cancel_job` / `retry_job` | Follow, stop and resume imports. |
+| `list_saved_channels` | Channels in your library with their saved transcript counts. |
 | `server_info` | Version, health and library location. |
 
 Errors are returned as JSON with a stable `code` (`invalid_input`, `no_captions`,
 `language_unavailable`, `video_unavailable`, `empty_track`, `blocked`, `network_error`,
 `upstream_error`, `cursor_invalid`) and a `retryable` flag.
+
+### Channel imports
+
+An import is saved in the library before any work starts, so it survives a closed chat or a restart:
+with stdio clients the server stops when the client closes, and the job picks up where it left off the
+next time the server starts. Each video ends in one of these states:
+
+- **ready**: transcript saved (or an existing saved transcript reused)
+- **absent**: YouTube confirmed there are no usable captions
+- **unavailable**: private, removed or otherwise unplayable
+- **failed**: a temporary error persisted after 3 attempts with backoff (`retry_job` tries again)
+
+If YouTube starts rate-limiting your network, the whole job pauses with growing backoff instead of
+burning through attempts, and stops after repeated blocks so you can resume it later. Fetches are spaced
+out (`TUBEKIROKU_FETCH_DELAY`) to keep the load on YouTube light.
 
 ## Configuration
 
@@ -92,20 +114,27 @@ Errors are returned as JSON with a stable `code` (`invalid_input`, `no_captions`
 | --- | --- | --- |
 | `TUBEKIROKU_DATA_DIR` | `~/.local/share/tubekiroku` | Where the SQLite library lives. |
 | `TUBEKIROKU_PROXY_URL` | unset | HTTP(S) proxy for YouTube requests, if your network is blocked. |
+| `TUBEKIROKU_FETCH_DELAY` | `1.5` | Seconds to wait between transcript fetches during imports. |
+| `TUBEKIROKU_MAX_IMPORT` | `1000` | Upper limit on videos per channel import. |
 | `TUBEKIROKU_TRANSPORT` | `stdio` | `stdio` or `http`. |
 | `TUBEKIROKU_HOST` / `TUBEKIROKU_PORT` | `127.0.0.1` / `8000` | HTTP bind address. |
 
 ## How it works
 
 ```
-MCP client ──tools──▶ server.py ──▶ library.py ──▶ SQLite (videos, transcript versions, cues)
-                                        │
-                                        └──▶ sources/youtube.py ──▶ YouTube captions + oEmbed
+MCP client ──tools──▶ server.py ──┬──▶ library.py ───▶ SQLite: videos, transcript versions, cues
+                                  ├──▶ channels.py         channels, channel membership
+                                  └──▶ jobs.py ◀── worker   import jobs and per-video items
+                                          │
+              sources/youtube.py ◀────────┴──▶ sources/channels.py
+              (captions + oEmbed)                (channel page + yt-dlp upload listing)
 ```
 
-`library.py` holds the logic (caching, versioning, paging) and knows nothing about MCP, so other
-interfaces can reuse it. Sources sit behind a small adapter interface; file imports and the official
-YouTube Data API are planned as additional adapters.
+`library.py`, `channels.py` and `jobs.py` hold the logic and know nothing about MCP, so other interfaces
+can reuse them. Jobs advance one unit of work at a time (list the uploads, or fetch one video), commit
+after each, and hold a short lease so two server processes sharing a library never work on the same job.
+Sources sit behind small adapter interfaces; file imports and the official YouTube Data API are planned
+as additional adapters.
 
 ## Personal use and YouTube's terms
 

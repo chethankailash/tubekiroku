@@ -75,3 +75,118 @@ class SegmentWindow(BaseModel):
     end_ms: int
     segments: list[Segment]
     truncated: bool = Field(description="True if the window held more segments than the response limit.")
+
+
+# ----- channels ------------------------------------------------------------------------------
+
+JobStatusName = Literal[
+    "queued", "discovering", "fetching", "completed", "completed_with_issues", "failed", "cancelled"
+]
+ItemStatus = Literal["pending", "ready", "absent", "unavailable", "retry", "failed"]
+
+
+class ChannelSummary(BaseModel):
+    channel_id: str
+    title: str | None
+    handle: str | None
+    url: str
+
+
+class ChannelInfo(ChannelSummary):
+    estimated_uploads: int | None = Field(description="Uploads YouTube reports, including Shorts and past streams.")
+    known_videos: int = Field(description="Videos of this channel discovered by earlier imports.")
+    saved_transcripts: int = Field(description="Of those, videos with a saved transcript.")
+    last_job: str | None
+    last_job_status: JobStatusName | None
+
+
+class ChannelVideo(BaseModel):
+    position: int = Field(description="0 is the newest upload.")
+    video_id: str
+    title: str | None
+    duration_s: int | None
+    url: str
+    transcript_saved: bool
+
+
+class ChannelVideoPage(BaseModel):
+    channel: ChannelSummary
+    estimated_uploads: int | None
+    offset: int
+    videos: list[ChannelVideo]
+    next_cursor: str | None
+
+
+class SavedChannel(ChannelSummary):
+    known_videos: int
+    saved_transcripts: int
+    last_job: str | None
+    last_job_status: JobStatusName | None
+    last_job_at: str | None
+
+
+class SavedChannelList(BaseModel):
+    channels: list[SavedChannel]
+
+
+# ----- jobs ----------------------------------------------------------------------------------
+
+
+class ImportResult(BaseModel):
+    status: Literal["preview", "started", "already_running", "replayed"]
+    message: str
+    channel: ChannelSummary
+    scope: Literal["latest", "all"]
+    limit: int
+    language: str | None
+    estimated_uploads: int | None
+    will_import: int | None = Field(description="Upper bound on videos this import covers.")
+    job_id: str | None = None
+
+
+class JobTotals(BaseModel):
+    discovered: int
+    pending: int
+    ready: int
+    reused: int = Field(description="Ready items that used an already saved transcript.")
+    absent: int = Field(description="The source confirmed there is no usable caption track.")
+    unavailable: int = Field(description="Private, removed or otherwise unplayable videos.")
+    retry: int = Field(description="Temporary failures waiting for another attempt.")
+    failed: int = Field(description="Temporary failures that ran out of attempts.")
+
+
+class JobItem(BaseModel):
+    position: int
+    video_id: str
+    title: str | None
+    status: ItemStatus
+    attempts: int
+    version: str | None
+    error_code: str | None
+    error_message: str | None
+    url: str
+
+
+class JobStatus(BaseModel):
+    job_id: str
+    kind: Literal["import", "refresh"]
+    status: JobStatusName
+    channel: ChannelSummary
+    scope: Literal["latest", "all"]
+    limit: int
+    language: str | None
+    discovery_complete: bool
+    totals: JobTotals
+    guidance: str = Field(description="What the assistant should do next.")
+    error_code: str | None
+    error_message: str | None
+    next_run_at: str | None
+    created_at: str
+    updated_at: str
+    finished_at: str | None
+    items: list[JobItem]
+    next_cursor: str | None
+
+
+class JobList(BaseModel):
+    jobs: list[JobStatus]

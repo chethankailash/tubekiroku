@@ -13,6 +13,7 @@ dependencies = [
     "mcp[cli]>=2.3.0",
     "pydantic>=2.14.4",
     "youtube-transcript-api>=1.2.6",
+    "yt-dlp>=2026.11.23",
 ]
 
 [project.scripts]
