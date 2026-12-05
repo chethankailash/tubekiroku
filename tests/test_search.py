@@ -65,6 +65,16 @@ def test_phrase_across_cue_boundary(lib):
     assert result.match == "all"
 
 
+def test_quoted_phrase_is_highlighted_only_as_a_phrase(app, source):
+    source.add(
+        "PHRASEVID01", cues("they gave me the codebase", "i never wrote code, then claude code and codex rebuilt it")
+    )
+    app.library.ensure_transcript("PHRASEVID01")
+    [hit] = app.search.search('"claude code"').hits
+    assert "**claude code**" in hit.excerpt
+    assert "**code**" not in hit.excerpt and "**codebase**" not in hit.excerpt and "**codex**" not in hit.excerpt
+
+
 def test_stemming_matches_word_forms(lib):
     result = lib.search.search("deploy services")
     assert {h.video_id for h in result.hits} == {"SWARMVIDEO1", "K8SVIDEO001"}

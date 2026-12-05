@@ -12,6 +12,12 @@ read it page by page, and cite the exact moment behind an answer.
 
 > *Kiroku* (記録) is Japanese for "record".
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/chethankailash/tubekiroku/main/docs/demo.webp" width="900"
+       alt="Claude Code summarizing a YouTube video through TubeKiroku, listing the tech stack with timestamp links, then searching the library in the dashboard">
+</p>
+<p align="center"><sub>Real Claude Code session; waiting time sped up. Video: Starter Story, "I Built a $15K/Month App Without Writing a Line of Code".</sub></p>
+
 ```
 You:       Import the latest 50 videos from @somedevchannel.
 Assistant: (import_channel, preview) That's 50 of 312 uploads. Start the import?

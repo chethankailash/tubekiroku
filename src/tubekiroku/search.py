@@ -33,6 +33,7 @@ class Term:
     raw: str  # as typed, used for display and exact symbol matching
     words: list[str]  # word tokens, used for the FTS phrase
     exact: str | None = None  # substring that must appear verbatim (terms like C++, --force, node.js)
+    quoted: bool = False  # typed in quotes: highlighted only as a whole phrase
 
     def fts(self) -> str:
         return '"' + " ".join(self.words) + '"'
@@ -48,7 +49,7 @@ def parse_query(query: str) -> list[Term]:
         if not words or (not quoted and len(words) == 1 and words[0] in STOPWORDS and raw.isalnum()):
             continue
         symbolic = re.search(r"[^\w\s]", raw) is not None
-        terms.append(Term(raw, words, raw.lower() if symbolic else None))
+        terms.append(Term(raw, words, raw.lower() if symbolic else None, bool(quoted)))
     return terms
 
 
@@ -199,8 +200,10 @@ class Search:
             return r"\b" + re.escape(w[: max(4, len(w) - 2)]) + r"\w*"
 
         strong = [re.escape(t.raw) for t in terms if t.exact]
-        strong += [r"\W+".join(word(w) for w in t.words) for t in terms if not t.exact and len(t.words) > 1]
-        words = [word(w) for t in terms for w in t.words if len(w) > 1]
+        strong += [
+            r"\W+".join(word(w) for w in t.words) for t in terms if not t.exact and (len(t.words) > 1 or t.quoted)
+        ]
+        words = [word(w) for t in terms if not t.quoted for w in t.words if len(w) > 1]
         strong_re = re.compile("(" + "|".join(strong) + ")", re.IGNORECASE) if strong else None
         return strong_re, re.compile("(" + "|".join(strong + words) + ")", re.IGNORECASE)
 
