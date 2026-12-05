@@ -22,6 +22,14 @@ def test_default_uses_spoken_language_from_auto_track():
     assert select_track([EN, DE, de_auto], None) == DE
 
 
+def test_default_ignores_auto_dubbed_tracks():
+    """Auto-dubbed videos list an automatic track per language; the dubs often come first."""
+    ar_dub = TrackInfo("ar", "Arabic (auto-generated)", "auto", dubbed=True)
+    de_dub = TrackInfo("de", "German (auto-generated)", "auto", dubbed=True)
+    assert select_track([ar_dub, de_dub, EN_AUTO], None) == EN_AUTO
+    assert select_track([ar_dub, EN_AUTO], "ar") == ar_dub  # still available on request
+
+
 def test_origin_filter():
     assert select_track([EN_AUTO, EN], "en", "auto") == EN_AUTO
 

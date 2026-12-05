@@ -47,7 +47,9 @@ class YouTubeSource:
 
     @staticmethod
     def _info(t: yta.Transcript) -> TrackInfo:
-        return TrackInfo(t.language_code, t.language, "auto" if t.is_generated else "creator")
+        # Auto-dubbed tracks are marked variant=timing-optimized in the caption URL; the spoken one is not.
+        dubbed = t.is_generated and "variant=timing-optimized" in getattr(t, "_url", "")
+        return TrackInfo(t.language_code, t.language, "auto" if t.is_generated else "creator", dubbed)
 
     def _list(self, video_id: str) -> list[yta.Transcript]:
         try:

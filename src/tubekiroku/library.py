@@ -429,6 +429,7 @@ class Library:
                     language=t.language_code,
                     language_name=t.language_name,
                     origin=t.origin,
+                    dubbed=t.dubbed,
                     saved=(t.language_code, t.origin) in saved,
                 )
                 for t in tracks

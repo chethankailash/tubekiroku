@@ -32,6 +32,7 @@ class LanguageTrack(BaseModel):
     language: str
     language_name: str | None
     origin: Origin
+    dubbed: bool = Field(False, description="YouTube's automatic translation for dubbing, not the spoken words.")
     saved: bool
 
 
